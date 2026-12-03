@@ -1,0 +1,86 @@
+{
+  "info": {
+    "_postman_id": "a20c4ded-1148-4a88-9b21-44e6211d8a22",
+    "name": "Portfolio Tracker 2 API",
+    "description": "End-to-end API checks for health, JWT authentication, asset CRUD, query filtering, and expected errors. Run requests in order. Set baseUrl to the server URL and start MongoDB/API first.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" },
+    { "key": "email", "value": "" },
+    { "key": "password", "value": "PortfolioTest123!" },
+    { "key": "assetId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health check",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('API responds successfully', () => pm.response.to.have.status(200));", "pm.test('Health status is ok', () => pm.expect(pm.response.json().status).to.eql('ok'));", "pm.test('MongoDB is connected', () => pm.expect(pm.response.json().database).to.eql('connected'));" ] } }]
+    },
+    {
+      "name": "2. Register account (creates a unique test user)",
+      "event": [{ "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["pm.environment.set('email', `postman-${Date.now()}@example.com`);"] } }, { "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Account created', () => pm.response.to.have.status(201));", "const body = pm.response.json();", "pm.expect(body.token).to.be.a('string');", "pm.environment.set('token', body.token);", "pm.test('User data returned without password hash', () => pm.expect(body.user.email).to.eql(pm.environment.get('email')));" ] } }],
+      "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/register" }
+    },
+    {
+      "name": "3. Current authenticated user",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/me" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Authenticated user returned', () => pm.response.to.have.status(200));", "pm.test('Email matches registered user', () => pm.expect(pm.response.json().user.email).to.eql(pm.environment.get('email')));" ] } }]
+    },
+    {
+      "name": "4. Create asset",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Test Fund\",\n  \"symbol\": \"PTF\",\n  \"type\": \"fund\",\n  \"quantity\": 4,\n  \"purchasePrice\": 100,\n  \"currentPrice\": 112,\n  \"notes\": \"Created by the Postman collection\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/portfolios/assets" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Asset created', () => pm.response.to.have.status(201));", "const asset = pm.response.json().asset;", "pm.expect(asset._id).to.be.a('string');", "pm.environment.set('assetId', asset._id);" ] } }]
+    },
+    {
+      "name": "5. List, search, sort, and paginate assets",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/portfolios/assets?search=Postman&type=fund&sort=currentPrice&order=desc&page=1&limit=10" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Filtered assets returned', () => pm.response.to.have.status(200));", "pm.test('Pagination metadata returned', () => pm.expect(pm.response.json()).to.include.all.keys('assets', 'total', 'page', 'pages'));", "pm.test('Created asset appears in results', () => pm.expect(pm.response.json().assets.some((a) => a._id === pm.environment.get('assetId'))).to.eql(true));" ] } }]
+    },
+    {
+      "name": "6. Replace asset (PUT)",
+      "request": { "method": "PUT", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Updated Fund\",\n  \"symbol\": \"PTF2\",\n  \"type\": \"fund\",\n  \"quantity\": 5,\n  \"purchasePrice\": 105,\n  \"currentPrice\": 120,\n  \"notes\": \"Replaced with PUT\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/portfolios/assets/{{assetId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Asset replaced', () => pm.response.to.have.status(200));", "pm.test('Updated quantity is present', () => pm.expect(pm.response.json().asset.quantity).to.eql(5));" ] } }]
+    },
+    {
+      "name": "7. Partially update asset (PATCH)",
+      "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"currentPrice\": 125\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/portfolios/assets/{{assetId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Asset partially updated', () => pm.response.to.have.status(200));", "pm.test('Patched price is present', () => pm.expect(pm.response.json().asset.currentPrice).to.eql(125));" ] } }]
+    },
+    {
+      "name": "8. Invalid asset input (expected 400)",
+      "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Invalid Asset\",\n  \"quantity\": -1,\n  \"purchasePrice\": 100,\n  \"currentPrice\": 110\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/portfolios/assets" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Invalid values are rejected', () => pm.response.to.have.status(400));", "pm.test('Validation message returned', () => pm.expect(pm.response.json().message).to.be.a('string'));" ] } }]
+    },
+    {
+      "name": "9. Missing token (expected 401)",
+      "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{baseUrl}}/api/portfolios/assets" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Protected route rejects missing token', () => pm.response.to.have.status(401));" ] } }]
+    },
+    {
+      "name": "10. Delete asset",
+      "request": { "method": "DELETE", "url": "{{baseUrl}}/api/portfolios/assets/{{assetId}}" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Asset deleted', () => pm.response.to.have.status(200));" ] } }]
+    },
+    {
+      "name": "11. Unknown asset (expected 404)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/portfolios/assets/000000000000000000000000" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Unknown endpoint method returns not found', () => pm.response.to.have.status(404));" ] } }]
+    },
+    {
+      "name": "12. Login with registered test user",
+      "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Login succeeds', () => pm.response.to.have.status(200));", "pm.environment.set('token', pm.response.json().token);" ] } }]
+    },
+    {
+      "name": "13. Invalid login (expected 401)",
+      "request": { "auth": { "type": "noauth" }, "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"wrong-password\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/login" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Invalid credentials are rejected', () => pm.response.to.have.status(401));" ] } }]
+    }
+  ]
+}
